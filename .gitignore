@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+
+# Java
+*.class
+out/
+
+# editor and OS junk
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# never commit secrets
+.env
