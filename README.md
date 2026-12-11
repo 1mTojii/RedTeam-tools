@@ -6,8 +6,8 @@ Everything here is for learning, and only for use on systems you own or have per
 
 | Tool | What it is | Language |
 |---|---|---|
-| [PortScanner (trashnmap)](2.%20PortScanner%20-%20trashnmap) | A very basic TCP connect scanner. Just use Nmap, this one is for learning. | Java |
-| [lfihunter](3.%20lfihunter) | LFI / path traversal fuzzer. Throws a curated payload list at a `FUZZ` marker and confirms hits against known file signatures. | Python |
+| [PortScanner (trashnmap)](1.%20PortScanner%20-%20trashnmap) | A very basic TCP connect scanner. Just use Nmap, this one is for learning. | Java |
+| [lfihunter](2.%20lfihunter) | LFI / path traversal fuzzer. Throws a curated payload list at a `FUZZ` marker and confirms hits against known file signatures. | Python |
 
 Coming later: USB Rubber Ducky scripts.
 
