@@ -55,8 +55,6 @@ def _traversal_variants(target_path: str, depths: list[int]) -> list[str]:
     """
     variants = []
     for depth in depths:
-        # "../" * depth repeats the string that many times, e.g.
-        # "../" * 3 becomes "../../../"
         variants.append("../" * depth + target_path)
     return variants
 
@@ -93,7 +91,6 @@ for p in _traversal_variants("etc/hosts", DEPTHS):
 # doesn't care which slash direction you use), and once by explicitly
 # swapping to backslashes to mimic a real Windows file path.
 for p in _traversal_variants("windows/win.ini", DEPTHS):
-    # .replace("/", "\\") turns "../../windows/win.ini" into "..\\..\\windows\\win.ini"
     PAYLOADS.append(Payload(p.replace("/", "\\"), "win.ini (Windows)", "[extensions]", "traversal"))
     PAYLOADS.append(Payload(p, "win.ini (Windows, forward slash)", "[extensions]", "traversal"))
 

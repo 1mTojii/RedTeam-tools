@@ -27,15 +27,11 @@ from dataclasses import dataclass, field
 
 from .payloads import PAYLOADS, Payload
 
-# This is the literal text we look for in the URL the user gives us. When
-# we find it, we know that's the spot to substitute each payload into.
+# The spot in the user's URL where each payload gets substituted.
 FUZZ_MARKER = "FUZZ"
 
-# A regular expression that matches "only base64-looking characters".
-# Base64 output only ever uses letters, digits, +, /, and = (for padding
-# at the end), plus whitespace/newlines if the server wraps long lines.
-# ^ and $ anchor the pattern to the start and end of the string, so this
-# only matches if the ENTIRE string looks like base64, not just part of it.
+# Matches only if the ENTIRE string is base64 characters. Whitespace is
+# allowed because some servers wrap long base64 output across lines.
 _BASE64_RE = re.compile(r"^[A-Za-z0-9+/=\s]+$")
 
 
@@ -88,9 +84,6 @@ def _looks_like_base64_blob(text: str, min_len: int = 40) -> bool:
     if "<" in stripped or ">" in stripped:
         return False
 
-    # .match() checks the string against our base64 regular expression
-    # from the start. bool(...) turns the match object (or None) into a
-    # plain True/False.
     return bool(_BASE64_RE.match(stripped))
 
 
@@ -106,59 +99,33 @@ def scan(url_template: str, timeout: float = 5.0, payloads: list[Payload] | None
     if FUZZ_MARKER not in url_template:
         raise ValueError(f"URL template must contain the literal marker '{FUZZ_MARKER}'")
 
-    # If the caller didn't pass in a specific payload list (used by the
-    # --category flag to filter down to just one category), we default
-    # to using every payload we have.
     payload_list = payloads if payloads is not None else PAYLOADS
 
     summary = ScanSummary()
 
-    # This is the main loop. We go through every payload one at a time,
-    # send a request, and check the result. There's no threading or
-    # concurrency here (unlike pyscan's port scanner), so this runs one
-    # request after another, which is slower but simpler to follow.
+    # Requests go out one at a time. Slower than threading, but simple to
+    # follow and gentle on the target.
     for payload in payload_list:
-        # .replace() here does the actual substitution: it finds the
-        # literal text "FUZZ" in the URL and swaps it for this payload's
-        # value. Example: "http://target/?page=FUZZ" with payload.value
-        # of "../../etc/passwd" becomes
-        # "http://target/?page=../../etc/passwd"
         target_url = url_template.replace(FUZZ_MARKER, payload.value)
 
         summary.total_sent += 1
 
-        # Everything from here down is wrapped in try/except because
-        # network requests can fail in a bunch of ways that have nothing
-        # to do with our payload being right or wrong: the server might
-        # be down, the connection might time out, the URL might end up
-        # malformed after substitution, and so on. We want the scan to
-        # keep going even if one single request fails, rather than
-        # crashing the whole program.
+        # A failed request says nothing about whether the payload works,
+        # so one failure must not stop the whole scan.
         try:
-            # We set a custom User-Agent just so it's obvious in server
-            # logs that this traffic came from lfihunter, rather than
-            # looking like a normal browser request.
+            # An honest User-Agent, so this traffic is easy to spot in the
+            # target's logs instead of posing as a browser.
             req = urllib.request.Request(target_url, headers={"User-Agent": "lfihunter/1.0"})
 
-            # urlopen() actually sends the request and waits for a
-            # response. The "with" block makes sure the connection gets
-            # closed properly once we're done reading it, even if
-            # something goes wrong inside the block.
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 status = resp.status
-                # We only read the first 8192 bytes (8 KB) of the
-                # response. We don't need the whole page, just enough to
-                # search for our signature. This also protects us from
-                # a target that returns a huge response and slows the
-                # scan down for no reason.
+                # 8 KB is enough to find a signature, and the cap protects
+                # the scan from a target that returns a huge response.
                 body = resp.read(8192).decode(errors="replace")
 
         except urllib.error.HTTPError as e:
-            # HTTPError happens when the server responds, but with an
-            # error status code like 404 or 500. We still want to look
-            # at the body of that response though, since some LFI bugs
-            # actually show file contents even on a "404" page (some
-            # frameworks return odd status codes for weird input).
+            # Still check the body on 4xx/5xx: some frameworks return an
+            # error status for odd input and leak the file anyway.
             status = e.code
             try:
                 body = e.read(8192).decode(errors="replace")
@@ -166,40 +133,24 @@ def scan(url_template: str, timeout: float = 5.0, payloads: list[Payload] | None
                 body = ""
 
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
-            # This covers actual network failures: the host doesn't
-            # exist, the connection timed out, the connection was
-            # refused, or the URL ended up malformed after we substituted
-            # the payload into it (this can happen with some of the
-            # encoding-bypass payloads). In all of these cases, we just
-            # count it as an error and move on to the next payload
-            # rather than stopping the whole scan.
+            # Real network failures, including URLs that became malformed
+            # after substitution (some encoding-bypass payloads do this).
             summary.errors += 1
             continue
 
-        # At this point we successfully got a response (status + body),
-        # whether it was a clean 200 or an error page, so now we check
-        # whether it actually matches what we were looking for.
         hit = False
 
         if payload.signature == "__BASE64_LIKELY__":
-            # This is the special case for php://filter payloads,
-            # explained in payloads.py. Instead of searching for a fixed
-            # string, we check if the whole response looks like base64.
+            # php://filter output has no fixed string to search for (see
+            # payloads.py), so check whether the response looks like base64.
             if _looks_like_base64_blob(body):
                 hit = True
         elif payload.signature.lower() in body.lower():
-            # For every normal payload, this is the actual detection
-            # logic: does our expected signature appear anywhere in the
-            # response body? We lowercase both sides first so that
-            # capitalization differences (like "ROOT:" vs "root:") don't
-            # cause us to miss a real hit.
+            # Case-insensitive, so "ROOT:" vs "root:" doesn't hide a hit.
             hit = True
 
         if hit:
-            # We only keep a short snippet of the response (200
-            # characters), not the whole thing, since that's plenty to
-            # show the user what we found without flooding the terminal.
-            # We also strip out newlines so it prints on one line.
+            # A short one-line snippet is enough evidence for the report.
             snippet = body[:200].replace("\n", " ").replace("\r", "")
             summary.findings.append(Finding(
                 payload=payload,
