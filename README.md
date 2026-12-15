@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" width="100%" alt="RedTeam-tools - LFI fuzzing, port scanning, own test targets" />
+  <img src="assets/banner.svg" width="100%" alt="RedTeam-tools, LFI fuzzing, port scanning, own test targets" />
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@ My offensive toolkit. I build these to understand how attacks actually work, so 
 
 | # | Tool | What it does | Language | Tests |
 |---|---|---|---|---|
-| 1 | [PortScanner (trashnmap)](1.%20PortScanner%20-%20trashnmap) | A very basic TCP connect scanner. Use Nmap for real work; this one is for learning how scanning works. | Java | no |
+| 1 | [PortScanner (trashnmap)](1.%20PortScanner%20-%20trashnmap) | A very basic TCP connect scanner. Use Nmap for real work. This one is for learning how scanning works. | Java | no |
 | 2 | [lfihunter](2.%20lfihunter) | A path traversal (LFI) fuzzer. Swaps a `FUZZ` marker in a URL for curated payloads and only reports a hit when the real file's signature shows up in the response. | Python | yes |
 | 3 | [vibecheck](3.%20vibecheck) | A safe, read only scanner for common vibecoded app mistakes. It checks for exposed .git folders, secrets in the front end, weak JWT secrets, subdomain takeover and more. Only reads, never attacks, and only runs on a target you confirm you own. | Python | yes |
 
