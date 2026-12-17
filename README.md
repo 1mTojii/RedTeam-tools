@@ -43,6 +43,14 @@ python test_server/vuln_server.py                  # terminal 1: start the test 
 python -m lfihunter.cli --url "http://127.0.0.1:8877/index.php?page=FUZZ"   # terminal 2
 ```
 
+vibecheck has one too. Its test server makes every mistake vibecheck looks for, with fake secrets only:
+
+```bash
+cd "3. vibecheck"
+python test_server/vuln_server.py                                       # terminal 1: start the test target
+python -m vibecheck.cli --url http://127.0.0.1:8899 --i-own-this --yes  # terminal 2
+```
+
 ## `> cat results.log`
 
 | Target | Payloads sent | Flagged |
