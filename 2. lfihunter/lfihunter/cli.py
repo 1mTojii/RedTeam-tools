@@ -57,13 +57,13 @@ def run(argv: list[str] | None = None) -> int:
         print(f'Example: --url "http://target/index.php?page={FUZZ_MARKER}"', file=sys.stderr)
         return 1
 
-    if not args.quiet:
-        print_banner()
-        print(f"target={args.url}  payloads={len(PAYLOADS)}\n")
-
     payload_list = PAYLOADS
     if args.category:
         payload_list = [p for p in PAYLOADS if p.category == args.category]
+
+    if not args.quiet:
+        print_banner()
+        print(f"target={args.url}  payloads={len(payload_list)}\n")
 
     summary = scan(args.url, timeout=args.timeout, payloads=payload_list)
 
