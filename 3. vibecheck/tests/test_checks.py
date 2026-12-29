@@ -80,6 +80,19 @@ def test_crack_ignores_strong_secret():
     assert _crack_hs256(token) is None
 
 
+def test_secret_patterns_know_old_and_new_key_formats():
+    # Glued together here so no key shaped string sits in the repo.
+    patterns = dict(checks._SECRET_PATTERNS)
+    filler = "aB3dE6gH9j" * 4
+    for name, key in [
+        ("OpenAI key", "sk-" + filler),
+        ("OpenAI key", "sk-" + "proj-" + filler[:12] + "_x-" + filler),
+        ("GitHub token", "ghp" + "_" + filler),
+        ("GitHub token", "github" + "_pat_" + filler[:22] + "_" + filler),
+    ]:
+        assert patterns[name].findall(f'const k="{key}";') == [key], name
+
+
 # ---------- cookies ----------
 
 def test_every_cookie_is_checked():
@@ -163,6 +176,7 @@ if __name__ == "__main__":
     test_mask_env_line_redacts_value()
     test_crack_finds_weak_secret()
     test_crack_ignores_strong_secret()
+    test_secret_patterns_know_old_and_new_key_formats()
     test_every_cookie_is_checked()
     test_live_server_flags_the_mistakes()
     print("All tests passed.")

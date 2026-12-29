@@ -248,11 +248,14 @@ def check_source_maps(base_url: str, timeout: float) -> list[Finding]:
 _SECRET_PATTERNS = [
     ("Stripe live secret key", re.compile(r"sk_live_[0-9a-zA-Z]{16,}")),
     ("Stripe live restricted key", re.compile(r"rk_live_[0-9a-zA-Z]{16,}")),
-    ("OpenAI key", re.compile(r"sk-[A-Za-z0-9]{20,}")),
+    # Newer OpenAI keys look like sk-proj-... and have dashes and underscores.
+    ("OpenAI key", re.compile(
+        r"sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{20,}|[A-Za-z0-9]{20,})")),
     ("AWS access key id", re.compile(r"AKIA[0-9A-Z]{16}")),
     ("Google API key", re.compile(r"AIza[0-9A-Za-z\-_]{35}")),
     ("Slack token", re.compile(r"xox[baprs]-[0-9A-Za-z\-]{10,}")),
-    ("GitHub token", re.compile(r"gh[pousr]_[0-9A-Za-z]{30,}")),
+    ("GitHub token", re.compile(
+        r"gh[pousr]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,}")),
     ("Private key block", re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----")),
 ]
 
