@@ -385,8 +385,8 @@ def check_weak_jwt(base_url: str, timeout: float) -> list[Finding]:
     home = http_client.get(base_url, timeout=timeout)
     if home.ok:
         # Tokens set as cookies.
-        setcookie = home.headers.get("set-cookie", "")
-        tokens.update(_JWT.findall(setcookie))
+        for cookie in home.cookies:
+            tokens.update(_JWT.findall(cookie))
         # Tokens printed into the page.
         tokens.update(_JWT.findall(home.body))
 
@@ -529,6 +529,25 @@ def check_cors(base_url: str, timeout: float) -> list[Finding]:
 # 8. missing security headers and weak cookie flags
 # ---------------------------------------------------------------------------
 
+def _missing_cookie_flags(cookie: str) -> tuple[str, list[str]]:
+    """
+    Split one Set-Cookie header into its name and the safe flags it lacks.
+    Only the attributes after the first ; count, so a cookie that happens to
+    be called secure_id doesn't pass as having the Secure flag.
+    """
+    pair, *attributes = cookie.split(";")
+    present = {a.partition("=")[0].strip().lower() for a in attributes}
+
+    missing = []
+    if "httponly" not in present:
+        missing.append("HttpOnly (JS can read the cookie)")
+    if "secure" not in present:
+        missing.append("Secure (cookie can travel over plain http)")
+    if "samesite" not in present:
+        missing.append("SameSite (cross-site requests carry it)")
+    return pair.partition("=")[0].strip(), missing
+
+
 def check_security_headers(base_url: str, timeout: float) -> list[Finding]:
     """
     Read the response headers on the homepage and point out the common
@@ -576,27 +595,22 @@ def check_security_headers(base_url: str, timeout: float) -> list[Finding]:
                    "At a minimum set HSTS, a CSP, and X-Content-Type-Options.",
         ))
 
-    # Cookie flags.
-    setcookie = h.get("set-cookie", "")
-    if setcookie:
-        low = setcookie.lower()
-        flags_missing = []
-        if "httponly" not in low:
-            flags_missing.append("HttpOnly (JS can read the cookie)")
-        if "secure" not in low:
-            flags_missing.append("Secure (cookie can travel over plain http)")
-        if "samesite" not in low:
-            flags_missing.append("SameSite (cross-site requests carry it)")
+    # Cookie flags, one cookie at a time so a safe one can't cover for another.
+    unsafe = []
+    for cookie in resp.cookies:
+        name, flags_missing = _missing_cookie_flags(cookie)
         if flags_missing:
-            findings.append(Finding(
-                check="cookie-flags",
-                severity="medium",
-                title="Session cookie set without safe flags",
-                url=base_url,
-                evidence="; ".join(flags_missing),
-                advice="Set HttpOnly, Secure and SameSite on session cookies "
-                       "so they can't be stolen by script or leaked over http.",
-            ))
+            unsafe.append(f"{name} is missing {', '.join(flags_missing)}")
+    if unsafe:
+        findings.append(Finding(
+            check="cookie-flags",
+            severity="medium",
+            title="Cookie set without safe flags",
+            url=base_url,
+            evidence="; ".join(unsafe),
+            advice="Set HttpOnly, Secure and SameSite on session cookies "
+                   "so they can't be stolen by script or leaked over http.",
+        ))
 
     return findings
 

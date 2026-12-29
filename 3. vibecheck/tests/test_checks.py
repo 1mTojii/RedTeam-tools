@@ -14,6 +14,7 @@ Run with:
 import sys
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -79,6 +80,37 @@ def test_crack_ignores_strong_secret():
     assert _crack_hs256(token) is None
 
 
+# ---------- cookies ----------
+
+def test_every_cookie_is_checked():
+    # The unsafe one comes first. Only the last cookie used to be looked at,
+    # so a safe cookie at the end hid it.
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Set-Cookie", "secure_id=abc; Path=/")
+            self.send_header("Set-Cookie", "theme=dark; HttpOnly; Secure; SameSite=Lax")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        found = checks.check_security_headers(
+            f"http://127.0.0.1:{server.server_port}", timeout=3.0)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    evidence = [f.evidence for f in found if f.check == "cookie-flags"]
+    assert len(evidence) == 1
+    assert "secure_id is missing HttpOnly" in evidence[0]
+    assert "Secure (cookie" in evidence[0]
+    assert "theme" not in evidence[0]
+
+
 # ---------- live tests against the vulnerable server ----------
 
 def _start_test_server():
@@ -131,5 +163,6 @@ if __name__ == "__main__":
     test_mask_env_line_redacts_value()
     test_crack_finds_weak_secret()
     test_crack_ignores_strong_secret()
+    test_every_cookie_is_checked()
     test_live_server_flags_the_mistakes()
     print("All tests passed.")

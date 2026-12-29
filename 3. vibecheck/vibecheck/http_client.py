@@ -36,10 +36,14 @@ class Response:
     ok is False when the request failed for a network reason (timeout,
     connection refused, DNS, and so on). When ok is False the status is 0
     and the body is empty, and error holds a short reason.
+
+    cookies holds every Set-Cookie header on its own. A site sends one header
+    per cookie, and the headers dict can only keep the last of them.
     """
     ok: bool
     status: int = 0
     headers: dict[str, str] = field(default_factory=dict)
+    cookies: list[str] = field(default_factory=list)
     body: str = ""
     final_url: str = ""
     error: str = ""
@@ -74,6 +78,7 @@ def get(url: str, timeout: float = 8.0, allow_redirects: bool = True,
                 ok=True,
                 status=getattr(resp, "status", 200),
                 headers={k.lower(): v for k, v in resp.headers.items()},
+                cookies=resp.headers.get_all("Set-Cookie") or [],
                 body=raw.decode(errors="replace"),
                 final_url=resp.geturl(),
             )
@@ -91,6 +96,7 @@ def get(url: str, timeout: float = 8.0, allow_redirects: bool = True,
             ok=True,
             status=e.code,
             headers={k.lower(): v for k, v in (e.headers or {}).items()},
+            cookies=(e.headers.get_all("Set-Cookie") or []) if e.headers else [],
             body=body,
             final_url=url,
         )
