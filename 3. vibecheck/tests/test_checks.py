@@ -93,6 +93,15 @@ def test_secret_patterns_know_old_and_new_key_formats():
         assert patterns[name].findall(f'const k="{key}";') == [key], name
 
 
+def test_private_key_pattern_knows_every_header():
+    # ssh-keygen writes OPENSSH these days, so that one matters the most.
+    pattern = dict(checks._SECRET_PATTERNS)["Private key block"]
+    for kind in ["", "RSA ", "EC ", "DSA ", "OPENSSH ", "ENCRYPTED "]:
+        header = "-----BEGIN " + kind + "PRIVATE KEY-----"
+        assert pattern.findall(f"const k = `{header}`") == [header], kind
+    assert not pattern.findall("-----BEGIN PUBLIC KEY-----")
+
+
 # ---------- cookies ----------
 
 def test_every_cookie_is_checked():
@@ -178,5 +187,6 @@ if __name__ == "__main__":
     test_crack_ignores_strong_secret()
     test_secret_patterns_know_old_and_new_key_formats()
     test_every_cookie_is_checked()
+    test_private_key_pattern_knows_every_header()
     test_live_server_flags_the_mistakes()
     print("All tests passed.")

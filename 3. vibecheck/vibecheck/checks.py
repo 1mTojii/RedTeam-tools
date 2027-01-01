@@ -256,7 +256,8 @@ _SECRET_PATTERNS = [
     ("Slack token", re.compile(r"xox[baprs]-[0-9A-Za-z\-]{10,}")),
     ("GitHub token", re.compile(
         r"gh[pousr]_[0-9A-Za-z]{30,}|github_pat_[0-9A-Za-z_]{30,}")),
-    ("Private key block", re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----")),
+    ("Private key block", re.compile(
+        r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")),
 ]
 
 # A Supabase/JWT service_role key is a JWT whose payload says role=service_role.
