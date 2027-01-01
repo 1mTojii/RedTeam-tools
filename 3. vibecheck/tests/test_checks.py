@@ -174,6 +174,16 @@ def test_json_config_without_secrets_stays_medium():
     assert [f.severity for f in found] == ["medium"]
 
 
+def test_relative_scripts_load_from_the_page_folder():
+    # The page lives at /app/, so main.js means /app/main.js and not /main.js.
+    key = "AKIA" + "ABCDEFGH" * 2
+    found = _run_against(checks.check_secrets_in_js, {
+        "/app/": '<script src="main.js"></script>',
+        "/app/main.js": f'const k = "{key}"',
+    })
+    assert [f.title for f in found] == ["AWS access key id in front-end code"]
+
+
 # ---------- live tests against the vulnerable server ----------
 
 def _start_test_server():
@@ -231,5 +241,6 @@ if __name__ == "__main__":
     test_private_key_pattern_knows_every_header()
     test_secrets_in_json_config_are_spotted_and_masked()
     test_json_config_without_secrets_stays_medium()
+    test_relative_scripts_load_from_the_page_folder()
     test_live_server_flags_the_mistakes()
     print("All tests passed.")

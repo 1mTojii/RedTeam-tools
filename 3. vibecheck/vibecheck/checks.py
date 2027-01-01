@@ -192,8 +192,11 @@ _SOURCEMAP_COMMENT = re.compile(r"sourceMappingURL=([^\s'\"]+)")
 
 
 def _absolute(base_url: str, ref: str) -> str:
-    """Turn a possibly relative script URL into an absolute one."""
-    return urllib.parse.urljoin(origin(base_url) + "/", ref)
+    """
+    Turn a possibly relative URL into an absolute one, the way a browser does:
+    main.js on a page at /app/ is /app/main.js.
+    """
+    return urllib.parse.urljoin(base_url, ref)
 
 
 def _find_js_urls(base_url: str, timeout: float) -> list[str]:
@@ -748,7 +751,7 @@ def check_ssrf_open_redirect(base_url: str, timeout: float) -> list[Finding]:
     flagged: set[str] = set()
 
     for ref in _HREF_SRC.findall(home.body):
-        absu = urllib.parse.urljoin(origin(base_url) + "/", ref)
+        absu = _absolute(base_url, ref)
         query = urllib.parse.urlsplit(absu).query
         if not query:
             continue
