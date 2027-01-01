@@ -99,6 +99,33 @@ _DOTFILE_PATHS = [
 _SECRET_KEY_HINT = re.compile(
     r"(KEY|SECRET|TOKEN|PASS|PWD|DSN|PRIVATE|CREDENTIAL|API)", re.IGNORECASE)
 
+# JSON files write "name": "value" instead of NAME=value. "api" alone is not a
+# hint here, because nearly every config.json has a harmless apiUrl in it.
+_JSON_PAIR = re.compile(r'"([^"\n]+)"\s*:\s*"((?:[^"\\\n]|\\.)+)"')
+_JSON_KEY_HINT = re.compile(
+    r"(KEY|SECRET|TOKEN|PASS|PWD|DSN|PRIVATE|CREDENTIAL)", re.IGNORECASE)
+_JSON_PUBLIC_KEY = re.compile(r"(PUBLIC|PUBLISHABLE|ANON)", re.IGNORECASE)
+# The password part of a connection string, like Server=db;Password=...;
+_CONNECTION_PASSWORD = re.compile(
+    r"(?:password|pwd|accountkey)\s*=\s*([^;]+)", re.IGNORECASE)
+
+
+def _json_secrets(body: str) -> list[str]:
+    """
+    Pull the secret-looking pairs out of a JSON config, values already masked.
+    This is a regex and not json.loads, because appsettings.json often has
+    comments in it and then it won't parse.
+    """
+    out = []
+    for key, value in _JSON_PAIR.findall(body):
+        password = _CONNECTION_PASSWORD.search(value)
+        if password:
+            out.append(f"{key}={mask(password.group(1))}")
+        elif (_JSON_KEY_HINT.search(key) and not _JSON_PUBLIC_KEY.search(key)
+                and not value.startswith(("http://", "https://"))):
+            out.append(f"{key}={mask(value)}")
+    return out
+
 
 def check_exposed_dotfiles(base_url: str, timeout: float) -> list[Finding]:
     """
@@ -119,13 +146,16 @@ def check_exposed_dotfiles(base_url: str, timeout: float) -> list[Finding]:
         if "<html" in body[:500].lower() or "<!doctype" in body[:500].lower():
             continue
 
-        leaked_lines = [
-            ln for ln in body.splitlines()
-            if "=" in ln and _SECRET_KEY_HINT.search(ln)
-        ]
+        if path.endswith(".json"):
+            leaked = _json_secrets(body)
+        else:
+            leaked = [
+                mask_env_line(ln) for ln in body.splitlines()
+                if "=" in ln and _SECRET_KEY_HINT.search(ln)
+            ]
 
-        if leaked_lines:
-            masked = "; ".join(mask_env_line(ln) for ln in leaked_lines[:5])
+        if leaked:
+            masked = "; ".join(leaked[:5])
             findings.append(Finding(
                 check="exposed-config",
                 severity="high",

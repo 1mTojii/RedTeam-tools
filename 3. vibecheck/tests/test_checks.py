@@ -133,6 +133,47 @@ def test_every_cookie_is_checked():
     assert "theme" not in evidence[0]
 
 
+# ---------- config files and script paths ----------
+
+def _run_against(check, pages):
+    """Serve a dict of path to body on a free port and run one check on it."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200 if self.path in pages else 404)
+            self.end_headers()
+            self.wfile.write(pages.get(self.path, "").encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        return check(f"http://127.0.0.1:{server.server_port}/app/", timeout=3.0)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_secrets_in_json_config_are_spotted_and_masked():
+    # All on one line, the way a minified config looks.
+    body = ('{"apiUrl": "https://api.example", "jwtSecret": "correcthorsebattery",'
+            ' "Db": "Server=db;User=sa;Password=hunter2hunter2;"}')
+    found = _run_against(checks.check_exposed_dotfiles, {"/config.json": body})
+    assert [f.severity for f in found] == ["high"]
+    assert "jwtSecret=" in found[0].evidence
+    assert "Db=" in found[0].evidence
+    assert "apiUrl" not in found[0].evidence
+    assert "correcthorsebattery" not in found[0].evidence
+    assert "hunter2hunter2" not in found[0].evidence
+
+
+def test_json_config_without_secrets_stays_medium():
+    body = '{"apiUrl": "https://api.example", "publicKey": "abc", "token": ""}'
+    found = _run_against(checks.check_exposed_dotfiles, {"/config.json": body})
+    assert [f.severity for f in found] == ["medium"]
+
+
 # ---------- live tests against the vulnerable server ----------
 
 def _start_test_server():
@@ -188,5 +229,7 @@ if __name__ == "__main__":
     test_secret_patterns_know_old_and_new_key_formats()
     test_every_cookie_is_checked()
     test_private_key_pattern_knows_every_header()
+    test_secrets_in_json_config_are_spotted_and_masked()
+    test_json_config_without_secrets_stays_medium()
     test_live_server_flags_the_mistakes()
     print("All tests passed.")
