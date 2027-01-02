@@ -536,8 +536,9 @@ def check_cors(base_url: str, timeout: float) -> list[Finding]:
     acao = resp.headers.get("access-control-allow-origin", "")
     acac = resp.headers.get("access-control-allow-credentials", "").lower()
 
-    reflects = acao == probe_origin or acao == "*"
-    if reflects and acac == "true":
+    # A star with credentials looks scary, but browsers block that pair. Only a
+    # reflected origin really lets another site read logged in responses.
+    if acao == probe_origin and acac == "true":
         findings.append(Finding(
             check="cors",
             severity="high",

@@ -184,6 +184,24 @@ def test_relative_scripts_load_from_the_page_folder():
     assert [f.title for f in found] == ["AWS access key id in front-end code"]
 
 
+# ---------- CORS ----------
+
+def test_cors_star_is_low_but_reflected_origin_is_high():
+    # Browsers refuse a star together with credentials, so that pair can't leak
+    # a logged in page. Sending the caller's own origin back can.
+    real_get = checks.http_client.get
+    try:
+        for allowed, severity in [("*", "low"), ("https://vibecheck-probe.example", "high")]:
+            checks.http_client.get = lambda *a, **kw: checks.http_client.Response(
+                ok=True, status=200, headers={
+                    "access-control-allow-origin": allowed,
+                    "access-control-allow-credentials": "true"})
+            found = checks.check_cors("http://site.example", timeout=1.0)
+            assert [f.severity for f in found] == [severity], allowed
+    finally:
+        checks.http_client.get = real_get
+
+
 # ---------- live tests against the vulnerable server ----------
 
 def _start_test_server():
@@ -242,5 +260,6 @@ if __name__ == "__main__":
     test_secrets_in_json_config_are_spotted_and_masked()
     test_json_config_without_secrets_stays_medium()
     test_relative_scripts_load_from_the_page_folder()
+    test_cors_star_is_low_but_reflected_origin_is_high()
     test_live_server_flags_the_mistakes()
     print("All tests passed.")
